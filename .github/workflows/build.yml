@@ -4,9 +4,9 @@ on:
 permissions:
   contents: write
 env:
-  APP_NAME: "Gamespace"
+  APP_NAME: "فجر الإسلام "
   APP_ID: "com.mf.gindex"
-  ORIENTATION: "portrait"
+  ORIENTATION: "sensorLandscape"
   ASPECT: "full"
 jobs:
   build:
