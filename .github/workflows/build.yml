@@ -4,7 +4,7 @@ on:
 permissions:
   contents: write
 env:
-  APP_NAME: "فجر الإسلام "
+  APP_NAME: "index"
   APP_ID: "com.mf.gindex"
   ORIENTATION: "sensorLandscape"
   ASPECT: "full"
@@ -33,7 +33,23 @@ jobs:
           E = os.environ
           aid, n = E['APP_ID'], E['GITHUB_RUN_NUMBER']
           url = f"https://github.com/{E['GITHUB_REPOSITORY']}/releases/download/v{n}/data.zip"
-          html = open('game.html', encoding='utf-8', errors='surrogateescape').read()
+          extra, start = {}, 'https://appassets.androidplatform.net/data/index.html'
+          if zipfile.is_zipfile('game.html') and open('game.html', 'rb').read(2) == b'PK':
+              with zipfile.ZipFile('game.html') as src:
+                  names = [x for x in src.namelist() if not x.endswith('/') and not x.startswith('__MACOSX')]
+                  pages = sorted((x for x in names if x.lower().endswith(('.html', '.htm'))),
+                                 key=lambda x: (x.split('/')[-1].lower() != 'index.html', x.count('/'), x))
+                  if not pages:
+                      raise SystemExit('ملف zip مفيهوش أي صفحة HTML')
+                  main = pages[0]
+                  root = main[:main.rfind('/') + 1]
+                  extra = {x[len(root):]: src.read(x) for x in names if x.startswith(root) and x != main}
+                  html = src.read(main).decode('utf-8', 'surrogateescape')
+          else:
+              html = open('game.html', encoding='utf-8', errors='surrogateescape').read()
+          m = re.match(r'<!--mfurl:(https://[^\s"<>\\]+)-->', html)
+          if m:
+              start = m.group(1)
           libs = {}
           def grab(m):
               u = m.group(2)
@@ -49,10 +65,18 @@ jobs:
               z.writestr('index.html', html.encode('utf-8', 'surrogateescape'))
               for name, body in libs.values():
                   z.writestr(name, body)
+              for name, body in extra.items():
+                  if name != 'index.html':
+                      z.writestr(name, body)
 
           def put(path, text):
               os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
               open(path, 'w', encoding='utf-8').write(text)
+
+          if os.path.getsize('data.zip') < 200 * 1024 * 1024:
+              import shutil
+              os.makedirs('app/app/src/main/assets', exist_ok=True)
+              shutil.copy('data.zip', 'app/app/src/main/assets/data.zip')
 
           put('app/settings.gradle', '''
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
@@ -139,51 +163,62 @@ jobs:
             void download() {
               LinearLayout box = new LinearLayout(this);
               box.setOrientation(LinearLayout.VERTICAL);
-              box.setPadding(60, 40, 60, 60);
-              box.setBackgroundColor(0xFF101014);
+              box.setPadding(56, 36, 56, 40);
+              android.graphics.drawable.GradientDrawable glass = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[]{0x66FFFFFF, 0x1AFFFFFF, 0x33FFFFFF});
+              glass.setCornerRadius(72);
+              glass.setStroke(3, 0x88FFFFFF);
+              box.setBackground(glass);
               TextView title = new TextView(this);
               title.setText(getApplicationInfo().loadLabel(getPackageManager()));
-              title.setTextSize(34);
-              title.setTextColor(0xFFE0A800);
+              title.setTextSize(24);
+              title.setTextColor(0xFFFFFFFF);
               title.setGravity(Gravity.CENTER);
-              box.addView(title, new LinearLayout.LayoutParams(-1, 0, 1));
-              if (getApplicationInfo().icon != 0) {
-                ImageView im = new ImageView(this);
-                im.setImageResource(getApplicationInfo().icon);
-                box.addView(im, new LinearLayout.LayoutParams(-1, 0, 3));
-              }
+              box.addView(title);
               status = new TextView(this);
               status.setGravity(Gravity.CENTER);
-              status.setTextSize(16);
               status.setTextColor(0xFFFFFFFF);
-              status.setText("جاري الاتصال...");
+              status.setPadding(0, 16, 0, 24);
+              status.setText("جاري التجهيز...");
               box.addView(status);
               bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-              bar.setProgressTintList(ColorStateList.valueOf(0xFFE0A800));
-              box.addView(bar, new LinearLayout.LayoutParams(-1, 50));
+              android.graphics.drawable.GradientDrawable track = new android.graphics.drawable.GradientDrawable();
+              track.setColor(0x55000000);
+              track.setCornerRadius(40);
+              android.graphics.drawable.GradientDrawable fill = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFFFFFFFF, 0xFF7FD4FF});
+              fill.setCornerRadius(40);
+              android.graphics.drawable.LayerDrawable layers = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
+                track, new android.graphics.drawable.ClipDrawable(fill, Gravity.LEFT, android.graphics.drawable.ClipDrawable.HORIZONTAL)});
+              layers.setId(0, android.R.id.background);
+              layers.setId(1, android.R.id.progress);
+              bar.setProgressDrawable(layers);
+              box.addView(bar, new LinearLayout.LayoutParams(-1, 28));
+              FrameLayout root = new FrameLayout(this);
+              root.setBackground(new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[]{0xFF1B2A4A, 0xFF4A2A63, 0xFF0D1B2A}));
               int sp = getResources().getIdentifier("splash", "drawable", getPackageName());
               if (sp != 0) {
-                for (int i = box.getChildCount() - 1; i >= 0; i--) {
-                  android.view.View child = box.getChildAt(i);
-                  if (child != status && child != bar) box.removeView(child);
-                }
-                box.setBackgroundColor(0);
-                box.setGravity(Gravity.BOTTOM);
-                status.setShadowLayer(8, 0, 0, 0xFF000000);
                 ImageView bg = new ImageView(this);
                 bg.setImageResource(sp);
                 bg.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                FrameLayout root = new FrameLayout(this);
                 root.addView(bg, new FrameLayout.LayoutParams(-1, -1));
-                root.addView(box, new FrameLayout.LayoutParams(-1, -1));
-                setContentView(root);
-              } else setContentView(box);
+              }
+              FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+              lp.setMargins(60, 0, 60, 60);
+              root.addView(box, lp);
+              setContentView(root);
               getWindow().getDecorView().setSystemUiVisibility(5894);
               new Thread(() -> {
                 try {
-                  android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-                  android.content.SharedPreferences dl = getSharedPreferences("dl", 0);
+                  InputStream src = null;
+                  try { src = getAssets().open("data.zip"); } catch (IOException none) {}
                   File zip = new File(getExternalFilesDir(null), "data__N__.zip");
+                  android.content.SharedPreferences dl = getSharedPreferences("dl", 0);
+                  if (src == null) {
+                  android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                  
+                  
                   long id = dl.getLong("id__N__", -1);
                   if (id < 0) {
                     zip.delete();
@@ -207,17 +242,22 @@ jobs:
                     if (state == 8) break;
                     if (state == 16) { dm.remove(id); dl.edit().remove("id__N__").apply(); throw new IOException("download failed"); }
                     final int pc = total > 0 ? (int) (done * 100 / total) : 0;
-                    runOnUiThread(() -> bar.setProgress(pc));
+                    runOnUiThread(() -> bar.setProgress(pc, true));
                     say("تحميل بيانات اللعبة " + pc + "%  (بيكمل في الخلفية)");
-                    Thread.sleep(500);
+                    Thread.sleep(200);
+                  }
+                    src = new FileInputStream(zip);
                   }
                   say("جاري التجهيز...");
                   File tmp = new File(getFilesDir(), "tmp");
                   tmp.mkdirs();
-                  try (ZipInputStream z = new ZipInputStream(new FileInputStream(zip))) {
-                    byte[] buf = new byte[65536];
+                  try (ZipInputStream z = new ZipInputStream(new BufferedInputStream(src, 1 << 18))) {
+                    byte[] buf = new byte[1 << 18];
                     for (ZipEntry e; (e = z.getNextEntry()) != null; ) {
-                      File f = new File(tmp, new File(e.getName()).getName());
+                      File f = new File(tmp, e.getName());
+                      if (!f.getCanonicalPath().startsWith(tmp.getCanonicalPath() + File.separator)) continue;
+                      if (e.isDirectory()) { f.mkdirs(); continue; }
+                      f.getParentFile().mkdirs();
                       try (OutputStream out = new FileOutputStream(f)) {
                         for (int r; (r = z.read(buf)) > 0; ) out.write(buf, 0, r);
                       }
@@ -279,7 +319,7 @@ jobs:
                 }
                 @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                   android.net.Uri u = r.getUrl();
-                  if ("appassets.androidplatform.net".equals(u.getHost())) return false;
+                  if ("appassets.androidplatform.net".equals(u.getHost()) || (__WEB__ && "https".equals(u.getScheme()))) return false;
                   try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, u)); } catch (Exception e) {}
                   return true;
                 }
@@ -327,7 +367,21 @@ jobs:
               root.addView(btn, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.RIGHT));
               setContentView(root);
               getWindow().getDecorView().setSystemUiVisibility(5894);
-              web.addJavascriptInterface(new Object() {
+              if (!__WEB__) web.addJavascriptInterface(new Object() {
+                @JavascriptInterface public String save(String data, String name) {
+                  try {
+                    byte[] bytes = android.util.Base64.decode(data, 0);
+                    OutputStream out;
+                    if (android.os.Build.VERSION.SDK_INT >= 29) {
+                      android.content.ContentValues cv = new android.content.ContentValues();
+                      cv.put("_display_name", name);
+                      cv.put("mime_type", "application/pdf");
+                      out = getContentResolver().openOutputStream(getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv));
+                    } else out = new FileOutputStream(new File(getExternalFilesDir(null), name));
+                    try (OutputStream o = out) { o.write(bytes); }
+                    return "ok";
+                  } catch (Exception e) { return e.toString(); }
+                }
                 @JavascriptInterface public void show(String text) {
                   android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
                   android.app.Notification.Builder nb;
@@ -343,13 +397,14 @@ jobs:
                 android.view.WindowInsets out = insets.consumeSystemWindowInsets();
                 return android.os.Build.VERSION.SDK_INT >= 28 ? out.consumeDisplayCutout() : out;
               });
-              web.loadUrl("https://appassets.androidplatform.net/data/index.html");
+              web.loadUrl("__START__");
             }
           }
           '''
           a = E.get('ASPECT', '16:9')
           x, z2 = (16, 9) if a == 'full' else map(int, a.split(':'))
           java = java.replace('__RATIO__', f'{x}.0 / {z2}').replace('__DEF__', 'true' if a == 'full' else 'false')
+          java = java.replace('__WEB__', 'true' if m else 'false').replace('__START__', start)
           java = java.replace('__ID__', aid).replace('__N__', n).replace('__URL__', url)
           put(f"app/app/src/main/java/{aid.replace('.', '/')}/MainActivity.java", java)
           EOF
